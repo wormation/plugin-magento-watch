@@ -100,11 +100,9 @@ def form(download, routes):
         k: v for k, v in routes.items() if (v["shape"] in ("zip", "diff")) == download
     }
     resources = list(dict.fromkeys(r["resource"] for r in rows.values()))
-    fields, lookups = [], {}
+    fields = []
 
-    def field(
-        name, label, ops=None, *, when=None, choices=None, help="", lookup=None, **extra
-    ):
+    def field(name, label, ops=None, *, when=None, choices=None, help="", **extra):
         f = dict(name=name, label=label, **extra)
         if choices:
             f.update(type="select", options=options(choices), runtimeExpression=False)
@@ -115,8 +113,6 @@ def form(download, routes):
         if ops is not None:
             assert ops and set(ops) <= rows.keys()
             f["showIf"] = {"operation": list(ops), **(when or {})}
-        if lookup:
-            lookups[name] = lookup
         fields.append(f)
         return f
 
@@ -174,26 +170,12 @@ def form(download, routes):
             required=True,
         )
         field(
-            "startWith",
-            "Find by",
-            choices={"version": "Start with version", "id": "Start with ID"},
-            default="version",
-        )
-        field(
-            "knownId",
-            "Known patch or fix ID",
-            rows,
-            when={"startWith": ["id"]},
-            required=True,
-            placeholder="AC-10698 or magento2-40884",
-        )
-        field(
             "version",
             "Version",
             rows,
-            when={"startWith": ["version"]},
             required=True,
             placeholder="2.4.7-p5",
+            help="Enter an exact release or map {{ $json.version }} from a search result.",
         )
     else:
         dist_ops = [k for k, v in rows.items() if "distribution" in v["required"]]
@@ -225,89 +207,27 @@ def form(download, routes):
         field(
             "detailVersion", "Version (optional)", ["getPatch"], placeholder="2.4.7-p5"
         )
-        context = ["getSecurityBulletin", "getUpstreamFix"]
-        field(
-            "lookupDistribution",
-            "Find by distribution (optional)",
-            context,
-            choices={"": "Enter ID directly", **DIST},
-            default="",
-            help="Only used to look up IDs by release.",
-        )
-        field(
-            "lookupVersion",
-            "Lookup version (optional)",
-            context,
-            placeholder="2.4.7",
-            help="Find affected bulletins or upstream fixes for this release. Leave blank to enter an ID directly.",
-        )
         field(
             "bulletinId",
             "Bulletin ID",
             ["getSecurityBulletin"],
             required=True,
             placeholder="APSB24-40",
-            lookup={
-                "path": "/{lookupDistribution}/versions/{lookupVersion}/security",
-                "items": "/data/vulnerableTo",
-                "label": ["/id"],
-                "value": "/id",
-                "detail": "/severity",
-            },
+            help="Enter a bulletin ID or map {{ $json.id }} from Security bulletin → List.",
         )
-    for key, path, op, label, prefix in [
-        ("patch", "/patches", "getPatch", "Patch ID", "detail"),
-        ("fix", "/upstream-fixes", "getUpstreamFix", "Upstream fix ID", "lookup"),
+    for key, op, label in [
+        ("patch", "getPatch", "Patch ID"),
+        ("fix", "getUpstreamFix", "Upstream fix ID"),
     ]:
-        parents = (
-            ("distribution", "version")
-            if download
-            else (prefix + "Distribution", prefix + "Version")
-        )
         field(
             key + "Id",
             label,
             select(resource=[key]) if download else [op],
-            when={"startWith": ["version"]} if download else {},
             required=True,
             placeholder="AC-10698" if key == "patch" else "magento2-40884",
-            help="Enter an ID or use the distribution and version above to search by title.",
-            lookup={
-                "path": path + "/search",
-                "items": "/data/hits",
-                "query": {
-                    "distribution": {"field": parents[0]},
-                    "version": {"field": parents[1]},
-                    "limit": {"value": "25"},
-                },
-                "search": "query",
-                "label": ["/title", "/id"],
-                "detail": "/id",
-                "value": "/id",
-            },
+            help="Enter an ID or map {{ $json.id }} from a Magento Watch search result.",
         )
     if download:
-        versions = [
-            ("community", "magento-community"),
-            ("commerce", "magento-commerce"),
-        ]
-        for prefix, dist in versions + [("fix", None)]:
-            path, pointer = (
-                ("/patches/{knownId}", "/data/applicableVersions/" + dist)
-                if dist
-                else ("/upstream-fixes/{knownId}", "/data/affectedVersions")
-            )
-            field(
-                prefix + "Version",
-                "Compatible version",
-                select(resource=["patch" if dist else "fix"]),
-                when={
-                    "startWith": ["id"],
-                    **({"distribution": [dist]} if dist else {}),
-                },
-                required=True,
-                lookup={"path": path, "items": pointer, "label": [""], "value": ""},
-            )
         diffs = select(shape=["diff"])
         field(
             "fileMode",
@@ -316,47 +236,20 @@ def form(download, routes):
             choices={"package": "Composer package", "file": "Vendor and filename"},
             default="package",
         )
-        for prefix, dist in [("patch", None), *versions]:
-            version = prefix + "Version" if dist else "version"
+        for prefix, operation, package in [
+            ("patch", "getPatchComposerFile", "magento/module-google-gtag"),
+            ("fix", "getUpstreamFixComposerFile", "magento/module-catalog"),
+        ]:
             field(
                 prefix + "Package",
                 "Composer package",
-                ["getPatchComposerFile"],
+                [operation],
                 required=True,
-                when={
-                    "startWith": ["id" if dist else "version"],
-                    "fileMode": ["package"],
-                    **({"distribution": [dist]} if dist else {}),
-                },
-                placeholder="magento/module-google-gtag",
-                lookup={
-                    "path": "/patches/{knownId}" if dist else "/patches/{patchId}",
-                    "query": {
-                        "distribution": {"field": "distribution"},
-                        "version": {"field": version},
-                    },
-                    "items": "/data/install/composer/packages",
-                    "label": [""],
-                    "value": "",
-                },
-            )
-        for name, mode, parent in [
-            ("fixPackage", "version", "fixId"),
-            ("knownFixPackage", "id", "knownId"),
-        ]:
-            field(
-                name,
-                "Composer package",
-                ["getUpstreamFixComposerFile"],
-                required=True,
-                when={"startWith": [mode], "fileMode": ["package"]},
-                placeholder="magento/module-catalog",
-                lookup={
-                    "path": "/upstream-fixes/{" + parent + "}",
-                    "items": "/data/files",
-                    "label": ["/package"],
-                    "value": "/package",
-                },
+                when={"fileMode": ["package"]},
+                placeholder=package,
+                help="See install.composer.packages in Get patch with a distribution and version."
+                if prefix == "patch"
+                else "See files in Get upstream fix for the affected packages.",
             )
         for name, label, sample in [
             ("vendor", "Vendor", "magento"),
@@ -462,10 +355,9 @@ def form(download, routes):
         )
     result = dict(
         fields=fields,
-        lookups=lookups,
         **({"downloadEnvelope": True} if download else {"httpBodyMiB": 10}),
     )
-    assert len(lookups) <= 16 and len(json.dumps(result).encode()) <= 32768
+    assert len(json.dumps(result).encode()) <= 32768
     return result
 
 

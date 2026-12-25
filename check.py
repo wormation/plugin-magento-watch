@@ -27,6 +27,17 @@ def table(routes):
 def coverage(routes):
     spec = json.loads(Path("openapi.json").read_bytes())
     manifest = tomllib.loads(Path("manifest.toml").read_text())
+    assert manifest["hosts"] == ["magento.watch"]
+    assert not any(
+        manifest.get(k)
+        for k in (
+            "credential_types",
+            "credential_bindings",
+            "http_credential",
+            "hosts_from_credentials",
+            "tenant_hosts",
+        )
+    )
     assert (
         manifest["version"]
         == tomllib.loads(Path("Cargo.toml").read_text())["package"]["version"]
@@ -42,9 +53,8 @@ def coverage(routes):
             f["name"] for f in fields
         }
         grants = set(manifest["execution"][kind]["requires"])
-        assert {k[8:] for k in grants if k.startswith("choices:")} == schema[
-            "lookups"
-        ].keys()
+        assert "lookups" not in schema
+        assert not any(k.startswith(("choices:", "lookup:")) for k in grants)
         for option in fields[1]["options"]:
             op = option["value"]
             assert op not in available and option["parents"] == [routes[op]["resource"]]
@@ -89,10 +99,6 @@ def coverage(routes):
                 if op == "getPatch"
                 else key
             )
-            if field == "version" and cfg.get("startWith") == "id":
-                field = (
-                    "fixVersion" if route["resource"] == "fix" else "communityVersion"
-                )
             assert field in visible, (op, key)
         for param in data.get("parameters", []):
             name = param["name"]
@@ -142,7 +148,7 @@ def coverage(routes):
         k: f"tenantpkg.{manifest['id']}.{k}@{manifest['version']}:{pin}"
         for k in manifest["kinds"]
     }
-    assert sample == examples(kinds, first["credentials"][0]["type"])
+    assert sample == examples(kinds)
     print("All 21 OpenAPI operations, fields, grants, fixtures and documentation agree")
 
 
@@ -182,7 +188,7 @@ def package():
         result = pack("manifest.toml", bundle)
         assert result.returncode == 0, result.stderr
         shutil.copytree("assets", tmp / "assets")
-        for i, grant in enumerate(["choices:patchId", "binary-download"]):
+        for i, grant in enumerate(["http-body-10m", "binary-download"]):
             manifest = tmp / "manifest.toml"
             manifest.write_text(
                 Path("manifest.toml").read_text().replace(f'"{grant}", ', "")
@@ -199,10 +205,13 @@ def package():
                     check=False,
                     capture_output=True,
                 )
-                assert test.returncode and "Magento Watch connection" in test.stderr, (
-                    test.stderr
+                expected = (
+                    "magento.watch host approval"
+                    if kind.endswith(".api")
+                    else "Enter an exact release"
                 )
-    print("WIT, packaging, mismatched policies and missing connection checks passed")
+                assert test.returncode and expected in test.stderr, test.stderr
+    print("WIT, packaging, mismatched policies and offline CLI checks passed")
 
 
 def verify(path, expected_bundle, expected_component):

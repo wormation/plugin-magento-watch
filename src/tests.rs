@@ -1,18 +1,10 @@
 use super::*;
 use request::Action;
 use serde_json::json;
-use wormation_plugin_sdk::{
-    forms,
-    guest_v3::{BatchWindow, PortItems, host::HttpResponse},
-};
+use wormation_plugin_sdk::guest_v3::{BatchWindow, PortItems, host::HttpResponse};
 
-const ROOT: &str = "https://mirror.example.org/proxy/api/v1";
-fn config(mut c: Value) -> Value {
-    c["credential"] = json!({"origin":"https://mirror.example.org","url":format!("{ROOT}/")});
-    c
-}
+const ROOT: &str = "https://magento.watch/api/v1";
 fn plan(kind: &str, c: Value) -> Result<request::Plan> {
-    let c = config(c);
     Action::new(kind, &c, &routes(), 1)?.request(|name| Ok(c[name].clone()))
 }
 fn reply(body: &str) -> HttpResponse {
@@ -29,20 +21,16 @@ fn reply(body: &str) -> HttpResponse {
     }
 }
 fn items(c: Value, body: &str) -> Result<Vec<String>> {
-    Action::new(API, &config(c), &routes(), 1)?.items(reply(body))
+    Action::new(API, &c, &routes(), 1)?.items(reply(body))
 }
 
 #[test]
-fn validate_all_declared_lookups_and_operations() {
+fn all_operations_are_available_without_a_connection() {
     let mut routes = routes();
     for desc in MagentoWatch::descriptors() {
         let schema: Value = serde_json::from_str(&desc.config_schema).unwrap();
-        let mut checked = schema.clone();
-        let lookups = checked.as_object_mut().unwrap().remove("lookups").unwrap();
-        for (field, route) in lookups.as_object().unwrap() {
-            checked = forms::with_lookup(checked, field, route.clone()).unwrap();
-        }
-        assert_eq!(checked, schema);
+        assert!(schema.get("lookups").is_none());
+        assert!(!desc.config_schema.contains("credential"));
         for option in schema["fields"][1]["options"].as_array().unwrap() {
             let id = option["value"].as_str().unwrap();
             let r = routes.remove(id).unwrap();
@@ -58,7 +46,7 @@ fn every_route_and_response() {
     let cases: Value = serde_json::from_str(include_str!("../cases.json")).unwrap();
     let mut routes = routes();
     for entry in cases.as_array().unwrap() {
-        let c = config(entry["config"].clone());
+        let c = entry["config"].clone();
         let op = c["operation"].as_str().unwrap();
         let kind = if entry["mime"] == "application/json" {
             API
@@ -124,31 +112,25 @@ fn defaults_and_boundaries() {
         assert!(plan(API, bad).is_err())
     }
     let routes = routes();
-    for base in [
-        "",
-        "http://mirror.example.org/api",
-        "https://mirror.example.org/x/../y",
-        "https://mirror.example.org/%2f",
-        "https://mirror.example.org/x?k=v",
-        "https://mirror.example.org@evil.com/api",
-        "https://mirror.example.org/x#f",
-    ] {
-        let mut c = config(json!({}));
-        c["credential"]["url"] = json!(base);
-        assert!(Action::new(API, &c, &routes, 1).is_err());
-    }
-    assert!(Action::new(API, &json!({}), &routes, 1).is_err());
-    assert!(Action::new(DOWNLOAD, &config(json!({})), &routes, 17).is_err());
+    let injected =
+        json!({"credential":{"url":"https://ignored.invalid/api/v1"},"client":"ignored"});
+    let public = plan(API, injected).unwrap().http;
+    assert_eq!(public.url, plan(API, json!({})).unwrap().http.url);
+    assert_eq!(
+        public.headers,
+        vec![("Accept".into(), "application/json".into())]
+    );
+    assert!(Action::new(DOWNLOAD, &json!({}), &routes, 17).is_err());
     assert!(
         Action::new(
             API,
-            &config(json!({"resource":"patch","operation":"getPatches"})),
+            &json!({"resource":"patch","operation":"getPatches"}),
             &routes,
             2
         )
         .is_err()
     );
-    assert!(Action::new(API, &config(json!({})), &routes, 1025).is_err());
+    assert!(Action::new(API, &json!({}), &routes, 1025).is_err());
     for since in ["2025-02-29", "2024-04-31", "2024-01-00", "2024-1-2"] {
         assert!(
             plan(
@@ -164,9 +146,14 @@ fn defaults_and_boundaries() {
 }
 
 #[test]
-fn reverse_lookups_and_safe_files() {
-    let mut c = json!({"resource":"patch","operation":"getPatchComposerFile","startWith":"id","knownId":"A","commerceVersion":"2.4.7","commercePackage":"magento/module-tax","distribution":"magento-commerce","version":"stale","patchId":"stale"});
+fn public_downloads_and_safe_files() {
+    let mut c = json!({"resource":"patch","operation":"getPatchComposerFile","patchId":"A","version":"2.4.7","patchPackage":"magento/module-tax","distribution":"magento-commerce","baseUrl":"https://ignored.invalid"});
     let p = plan(DOWNLOAD, c.clone()).unwrap();
+    assert!(
+        p.http
+            .url
+            .starts_with("https://magento.watch/api/v1/patches/A/")
+    );
     assert_eq!(p.filename, "module-tax.patch");
     assert_eq!(p.version, "2.4.7");
     assert_eq!(p.id, "A");
@@ -177,7 +164,7 @@ fn reverse_lookups_and_safe_files() {
     ] {
         assert!(p.download(&json!({"status":status,"headers":{"content-type":mime},"binary":{"id":"b","size":size}}).to_string()).is_err())
     }
-    c["commercePackage"] = json!("a/b/c");
+    c["patchPackage"] = json!("a/b/c");
     assert!(plan(DOWNLOAD, c.clone()).is_err());
     c["fileMode"] = json!("file");
     c["vendor"] = json!("magento");
@@ -217,7 +204,7 @@ fn preserve_order_empty_unknown_and_raw() {
     for code in [302, 400, 404, 429, 502] {
         let mut r = reply("secret");
         r.status = code;
-        let msg = Action::new(API, &config(c.clone()), &routes(), 1)
+        let msg = Action::new(API, &c, &routes(), 1)
             .unwrap()
             .items(r)
             .unwrap_err();
@@ -230,7 +217,7 @@ fn window(offset: u32, count: usize, collect: bool) -> Context {
         node_id: "node".into(),
         run_id: "run".into(),
         resumed: false,
-        config: config(json!({})).to_string(),
+        config: "{}".into(),
         inputs: vec![PortItems {
             port: "main".into(),
             items: json!(vec![json!({}); count]).to_string(),

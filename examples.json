@@ -10,12 +10,7 @@
           "magento-watch"
         ]
       },
-      "credentials": [
-        {
-          "type": "plugin:4fa9f8df169d62ef5b6e18ea83d2fd47f52222b7a1ea544be8bae87791a1761e",
-          "name": "Magento Watch connection"
-        }
-      ],
+      "credentials": [],
       "definition": {
         "nodes": [
           {
@@ -33,12 +28,11 @@
               "x": 300,
               "y": 0
             },
-            "type": "tenantpkg.magento-watch.magentowatch.api@0.1.0:42b696e95a3adf6676cb7a0412d3927839a1cf63a01f9e00d3835a8125c611f5",
+            "type": "tenantpkg.magento-watch.magentowatch.api@0.2.0:db80f1ef157213a60c9c9ff9a2fc04345fbb3756328a05b339bee1e9bc00f239",
             "name": "List all",
             "config": {
               "resource": "version",
               "operation": "getVersions",
-              "credential": "rustmation:credential:0",
               "distribution": "magento-community"
             }
           },
@@ -82,12 +76,7 @@
           "magento-watch"
         ]
       },
-      "credentials": [
-        {
-          "type": "plugin:4fa9f8df169d62ef5b6e18ea83d2fd47f52222b7a1ea544be8bae87791a1761e",
-          "name": "Magento Watch connection"
-        }
-      ],
+      "credentials": [],
       "definition": {
         "nodes": [
           {
@@ -105,12 +94,11 @@
               "x": 300,
               "y": 0
             },
-            "type": "tenantpkg.magento-watch.magentowatch.api@0.1.0:42b696e95a3adf6676cb7a0412d3927839a1cf63a01f9e00d3835a8125c611f5",
+            "type": "tenantpkg.magento-watch.magentowatch.api@0.2.0:db80f1ef157213a60c9c9ff9a2fc04345fbb3756328a05b339bee1e9bc00f239",
             "name": "Get security report",
             "config": {
               "resource": "version",
               "operation": "getVersionSecurity",
-              "credential": "rustmation:credential:0",
               "version": "2.4.7",
               "distribution": "magento-community"
             }
@@ -172,12 +160,7 @@
           "magento-watch"
         ]
       },
-      "credentials": [
-        {
-          "type": "plugin:4fa9f8df169d62ef5b6e18ea83d2fd47f52222b7a1ea544be8bae87791a1761e",
-          "name": "Magento Watch connection"
-        }
-      ],
+      "credentials": [],
       "definition": {
         "nodes": [
           {
@@ -195,12 +178,11 @@
               "x": 300,
               "y": 0
             },
-            "type": "tenantpkg.magento-watch.magentowatch.api@0.1.0:42b696e95a3adf6676cb7a0412d3927839a1cf63a01f9e00d3835a8125c611f5",
+            "type": "tenantpkg.magento-watch.magentowatch.api@0.2.0:db80f1ef157213a60c9c9ff9a2fc04345fbb3756328a05b339bee1e9bc00f239",
             "name": "Search",
             "config": {
               "resource": "patch",
               "operation": "getPatchSearch",
-              "credential": "rustmation:credential:0",
               "distribution": "magento-community",
               "version": "2.4.7",
               "query": "checkout",
@@ -232,16 +214,14 @@
               "x": 900,
               "y": 0
             },
-            "type": "tenantpkg.magento-watch.magentowatch.download@0.1.0:42b696e95a3adf6676cb7a0412d3927839a1cf63a01f9e00d3835a8125c611f5",
+            "type": "tenantpkg.magento-watch.magentowatch.download@0.2.0:db80f1ef157213a60c9c9ff9a2fc04345fbb3756328a05b339bee1e9bc00f239",
             "name": "Download Composer ZIP",
             "config": {
               "resource": "patch",
               "operation": "getPatchComposerBundle",
-              "credential": "rustmation:credential:0",
               "distribution": "magento-community",
               "version": "{{ $json.version }}",
-              "patchId": "{{ $json.id }}",
-              "startWith": "version"
+              "patchId": "{{ $json.id }}"
             }
           }
         ],

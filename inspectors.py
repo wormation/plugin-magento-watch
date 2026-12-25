@@ -49,17 +49,9 @@ def inspect(call, flow, dist):
         )
         node.dblclick()
         picker = page.get_by_role("combobox", name="Magento Watch connection")
-        expect(picker).to_contain_text("Public reference")
-        # Account actions (edit, test) can sit between the two selectors.
-        picker.focus()
-        for _ in range(6):
-            page.keyboard.press("Tab")
-            assert not button("Operation").evaluate(
-                "el => el === document.activeElement"
-            )
-            if button("Resource").evaluate("el => el === document.activeElement"):
-                break
-        expect(button("Resource")).to_be_focused()
+        expect(button("Resource")).to_be_visible()
+        expect(picker).to_have_count(0)
+        expect(button("Create credential")).to_have_count(0)
         button("Resource").press("Tab")
         expect(button("Operation")).to_be_focused()
         choose("Resource", "Quality patch")
@@ -70,35 +62,26 @@ def inspect(call, flow, dist):
         ).to_be_visible()
         button("Expand node details").click()
         choose("Operation", "Get patch")
-        expect(picker).to_contain_text("Public reference")
+        expect(picker).to_have_count(0)
         assert jobs() == before
         distribution = page.get_by_role("combobox", name="Distribution (optional)")
         distribution.click()
         page.get_by_role("option", name="Magento Open Source").click()
         version = page.get_by_role("textbox", name="Version (optional)", exact=True)
-        version.fill("2.4.7")
-        patch = page.get_by_role("textbox", name="Patch ID", exact=True)
-        delayed = []
-        page.route("**/LookupPluginChoices", lambda r: delayed.append(r), times=1)
-        with page.expect_request("**/LookupPluginChoices"):
-            button("Look up Patch ID").click()
-        pending = delayed.pop()
-        reply = pending.fetch()
         version.fill("2.4.7-p5")
-        pending.fulfill(response=reply)
-        expect(page.get_by_role("button", name="AC-10698")).to_have_count(0)
-        expect(patch).to_have_value("")
-        button("Look up Patch ID").click()
-        page.get_by_role("button", name="AC-10698").first.click()
-        expect(patch).to_have_value("AC-10698")
+        patch = page.get_by_role("textbox", name="Patch ID", exact=True)
+        expect(button("Look up Patch ID")).to_have_count(0)
+        patch.fill("AC-10698")
         button("Restore sidebar").click()
         button("Save draft*").click()
         expect(button("Save draft")).to_be_visible()
         # The authenticated editor keeps a stream open after reload.
         page.reload(wait_until="domcontentloaded")
         node.dblclick()
-        expect(picker).to_contain_text("Public reference")
         expect(patch).to_have_value("AC-10698")
-        assert jobs() == before + 2
+        expect(picker).to_have_count(0)
+        assert jobs() == before
         browser.close()
-        print("PASS both inspectors, keyboard, stale reply, lookup, save and reopen")
+        print(
+            "PASS both inspectors, keyboard, direct ID, save and reopen without a credential"
+        )

@@ -1,4 +1,4 @@
-//! Magento Watch. The host owns authentication, expressions and binary storage.
+//! Public Magento Watch API. The host owns expressions and binary storage.
 use serde::Deserialize;
 use serde_json::Value;
 use std::{cell::Cell, collections::BTreeMap};
@@ -61,18 +61,18 @@ impl Guest for MagentoWatch {
                 "Magento Watch",
                 "Check release support, requirements and bulletins. Find quality patches and upstream fixes.",
                 API_FORM,
-                Batch,
+                vec![Http, Expressions, Batch],
             ),
             (
                 DOWNLOAD,
                 "Magento Watch Download",
                 "Save a Composer ZIP or a single package diff for review.",
                 DOWNLOAD_FORM,
-                BinaryDownload,
+                vec![Expressions, BinaryDownload],
             ),
         ]
         .into_iter()
-        .map(|(kind, name, description, schema, cap)| Descriptor {
+        .map(|(kind, name, description, schema, requires)| Descriptor {
             kind: kind.into(),
             display_name: name.into(),
             description: description.into(),
@@ -83,7 +83,7 @@ impl Guest for MagentoWatch {
             dynamic_outputs: false,
             automatic_retry: false,
             config_schema: schema.into(),
-            requires: vec![Http, Expressions, cap],
+            requires,
         })
         .collect()
     }
@@ -113,7 +113,7 @@ impl Guest for MagentoWatch {
                 plan.download(&reply)
             } else {
                 let reply = host::http_fetch(&plan.http).map_err(|_| {
-                    "Request failed. Check the connection, grants, timeout and size limit. Try searching by release."
+                    "Request failed. Check magento.watch host approval, timeout and size limit. Try searching by release."
                 })?;
                 action.items(reply)
             }

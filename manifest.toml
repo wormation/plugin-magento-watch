@@ -1,32 +1,17 @@
 id = "magento-watch"
-version = "0.1.0"
+version = "0.2.0"
 protocol = "0.3.0"
 kinds = ["magentowatch.api", "magentowatch.download"]
-hosts = []
-hosts_from_credentials = true
+hosts = ["magento.watch"]
 icon = "plugin:watch"
 
 [icons]
 watch = "assets/watch.svg"
 
-[[credential_types]]
-id = "connection"
-label = "Magento Watch connection"
-expose = true
-service_url = { label = "API base URL", path = true, placeholder = "https://magento.watch/api/v1", description = "Include any installation prefix and /api/v1. For the public service use https://magento.watch/api/v1." }
-test_path = "/health"
-fields = [{ name = "client", label = "Client label", secret = true, description = "Enter wormation-magento-watch-public. This label is sent to the service. Never enter a password, token or store key." }]
-auth = { kind = "header", name = "X-Wormation-Client", value = "client" }
-
-[[credential_bindings]]
-type = "connection"
-required = true
-kinds = ["magentowatch.api", "magentowatch.download"]
-
 [execution."magentowatch.api"]
 automatic_retry = false
-requires = ["http", "expressions", "batch", "http-body-10m", "dependent-choices", "choices:bulletinId", "choices:patchId", "choices:fixId"]
+requires = ["http", "expressions", "batch", "http-body-10m", "dependent-choices"]
 
 [execution."magentowatch.download"]
 automatic_retry = false
-requires = ["http", "expressions", "binary-download", "download-envelope", "dependent-choices", "choices:patchId", "choices:fixId", "choices:communityVersion", "choices:commerceVersion", "choices:fixVersion", "choices:patchPackage", "choices:communityPackage", "choices:commercePackage", "choices:fixPackage", "choices:knownFixPackage"]
+requires = ["expressions", "binary-download", "download-envelope", "dependent-choices"]

@@ -6,39 +6,28 @@ JSON. **Magento Watch Download** saves a Composer ZIP or package diff for review
 Both nodes use GET requests. They never run commands, apply patches or follow
 links returned by the service.
 
-## Set up the connection
+## Get started
 
-1. Use a Wormation installation with protocol `0.3.0` enabled and support for
-   declared lookups on every worker (0.62.0+, tested on 0.64.0). Upload
-   `magento-watch-0.1.0.wormation-plugin` in the tenant's plugin manager.
+Both nodes call `https://magento.watch/api/v1` directly. No credential, API key
+or client label is needed.
+
+1. Use Wormation 0.62.0+ with protocol `0.3.0` enabled. Upload
+   `magento-watch-0.2.0.wormation-plugin` in the tenant's plugin manager.
    Review its provenance and the unsigned package warning.
-2. Under **Manage capabilities**, approve **Magento Watch connection** for both
-   kinds. Review the individual lookup grants (three read fields and ten download
-   fields) and approve **Binary download** for the download node. Enable the package.
-   Manual entry still works without lookup grants.
-3. Add **Integrations → Magento Watch** and create a connection:
-
-   | Field | Public service value |
-   |---|---|
-   | API base URL | `https://magento.watch/api/v1` |
-   | Client label | `wormation-magento-watch-public` |
-
-   The public API requires no key. Wormation requires a masked field for a saved
-   header connection. **Enter the public label exactly as shown. Never enter
-   a password, token or store key.** The worker sends it as `X-Wormation-Client`.
-4. Test the connection (`GET /health`), select **Version → Get latest** and run
+2. Under **Manage capabilities**, approve the destination `magento.watch` and
+   **Binary download** for the download node. Enable the package.
+3. Add **Integrations → Magento Watch**, select **Version → Get latest** and run
    with one input item. Read `{{ $json.version }}` from the result.
+   To check service availability use **Service → Check health**.
 
-The connection controls the destination for tests, lookups, reads and downloads.
-For a compatible mirror use its complete HTTPS API root, including any prefix
-such as `/team/api/v1`. Use plain path segments, without query, fragment or
-embedded credentials. A trailing slash is optional. There is no node URL override
-or fallback. A private destination also needs tenant network approval.
+When upgrading a draft from 0.1.0, use the new nodes and review the destination:
+all requests go to the public service. Re-enter any ID-first mappings in the
+ID, Version and Composer package fields. Keep previous versions enabled for
+existing pinned runs.
 
 ## Build a flow
 
-Import [examples.json](examples.json) and select your connection for each step.
-It contains three manual flows and no credential IDs. The examples pin the
+Import [examples.json](examples.json) to try three manual flows. The examples pin the
 component digest. For a different build use the matching CI examples or regenerate
 them with `installed.py --export` below.
 
@@ -55,16 +44,14 @@ them with `installed.py --export` below.
 
 ### Find the right record
 
-Select **Resource**, then **Operation**. Use **Look up** after entering literal
-parents. Each lookup sends one request with the selected connection. Changing
-fields or saving the draft does not contact Magento Watch. Lookups return at
-most 100 choices within 2 MiB. Narrow the search, enter a value directly, or
-map an expression if choices are unavailable. The global version and catalog
-responses are keyed maps; use a preceding list operation to supply their values.
+Search **Resource**, then **Operation**. Enter values directly or map
+`{{ $json.id }}` and `{{ $json.version }}` from a preceding list or search
+step. Wormation's live editor lookups require a saved connection, so these
+nodes only contact Magento Watch when run.
 
 - **Security bulletin:** filter by severity and inclusive publication date
-  (`YYYY-MM-DD`). For details, enter an ID such as `APSB24-40` or look up
-  bulletins affecting a particular release.
+  (`YYYY-MM-DD`). For details, enter an ID such as `APSB24-40` or map the
+  ID from a list result.
 - **Quality patch:** enter an ID alone, add a distribution, or also specify the
   exact release for installation details. A version requires a distribution.
 - **Search:** use an exact release including its suffix. Text or comma-separated
@@ -72,8 +59,9 @@ responses are keyed maps; use a preceding list operation to supply their values.
   Leave all ranking inputs blank for list mode, which can return more results.
   **Fixed in version** filters upstream fixes. Inapplicable patches and excluded
   fixes are omitted by default.
-- **Download:** select Magento Open Source or Adobe Commerce. Start with a
-  version to find an ID, or **Start with ID** to look up compatible versions.
+- **Download:** select Magento Open Source or Adobe Commerce. Enter the exact
+  version and ID. To find compatible versions, inspect `applicableVersions`
+  in **Get patch** or `affectedVersions` in **Get upstream fix**.
   Try `AC-10698` on `2.4.7-p5` with `magento/module-google-gtag`, or
   `magento2-40884` on `2.4.7` with `magento/module-catalog`. The latter maps to
   vendor `magento` and filename `module-catalog.patch`. Choose **Vendor and
@@ -110,7 +98,7 @@ policy and disable automatic retries.
 
 For 400 check distribution, version and filters. For 404 verify ID and file
 compatibility. For 429 wait before retrying; for 502 check upstream availability.
-For access or timeout errors check the connection, grants and worker network
+For access or timeout errors check host approval, download grants and worker network
 policy. Use the final HTTPS root directly; redirects are disabled.
 
 ## API coverage
@@ -154,14 +142,14 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 sh build.sh
 python3 check.py
-bundle=target/magento-watch-0.1.0.wormation-plugin
+bundle=target/magento-watch-0.2.0.wormation-plugin
 wormation-server plugin pack --manifest manifest.toml --component plugin.wasm --output "$bundle"
 ```
 
 For installed tests provide a Wormation 0.64.0 checkout with built debug server,
 worker and Admin UI dependencies including `buf`. The fixtures use disposable
-PostgreSQL in Docker. `stock.py` additionally requires OpenSSL and tests two
-HTTPS roots on an internal Docker network. Only `--public` and `--ui` contact
+PostgreSQL in Docker. `stock.py` additionally requires OpenSSL and checks
+anonymous HTTPS requests on an internal Docker network. Only `--public` contacts
 Magento Watch. The UI test requires Playwright Chromium and built Admin UI assets.
 
 ```sh
@@ -171,7 +159,7 @@ python3 -B installed.py "$bundle" --host ../../wormation --public --ui ../../wor
 ```
 
 Pull requests use read-only CI. A manual GitHub Actions run or release tag also
-compares the live schema and checks all 21 operations, ZIP members, lookups and
+compares the live schema and checks all 21 operations, ZIP members and
 inspectors. Review schema changes separately before replacing `openapi.json`,
 its digest in `catalog.py`, fixtures and this table. Builds never fetch a schema.
 

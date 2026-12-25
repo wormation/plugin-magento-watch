@@ -11,9 +11,9 @@ use wormation_plugin_sdk::guest_v3::host::HttpResponse;
 
 pub fn status_error(status: u16) -> String {
     let hint = match status {
-        300..=399 => "Use the final API base URL; redirects are disabled.",
+        300..=399 => "Magento Watch redirected the request. Redirects are disabled.",
         400 => "Check the distribution, exact version and filters.",
-        401 | 403 => "Check access to the selected API base URL.",
+        401 | 403 => "Check worker access to magento.watch.",
         404 => "Check the ID, release and package compatibility.",
         429 => "Wait before running again.",
         502 => "The upstream patch is unavailable. Try again later.",
@@ -88,7 +88,7 @@ fn records<'de, D: Deserializer<'de>>(d: D) -> std::result::Result<Vec<&'de RawV
     d.deserialize_map(Records)
 }
 
-const BAD: &str = "Unexpected Magento Watch response. Check the API base URL and service version.";
+const BAD: &str = "Unexpected Magento Watch response. Check service health and the API version.";
 
 impl Action<'_> {
     pub fn items(&self, reply: HttpResponse) -> Result<Vec<String>> {

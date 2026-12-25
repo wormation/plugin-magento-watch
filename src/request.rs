@@ -1,12 +1,13 @@
 use super::{API, DOWNLOAD, MIB, Result, Route, Shape, Value, host::HttpRequest};
 use std::collections::BTreeMap;
 
+const API_ROOT: &str = "https://magento.watch/api/v1";
+
 pub struct Action<'a> {
     pub op: &'a str,
     pub route: &'a Route,
     pub download: bool,
     pub raw: bool,
-    base: &'a str,
     cfg: &'a Value,
 }
 
@@ -110,27 +111,11 @@ impl<'a> Action<'a> {
                     .into(),
             );
         }
-        let cred = &cfg["credential"];
-        let url = setting(cred, "url", "")?;
-        let base = url.strip_suffix('/').unwrap_or(url);
-        let origin = setting(cred, "origin", "")?;
-        if !origin.strip_prefix("https://").is_some_and(|s| {
-            !s.is_empty()
-                && s.bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b".-:[]".contains(&b))
-        }) || !base
-            .strip_prefix(origin)
-            .and_then(|s| s.strip_prefix('/'))
-            .is_some_and(|p| p.split('/').all(segment))
-        {
-            return Err("Select a Magento Watch connection with the complete HTTPS API base URL including /api/v1".into());
-        }
         Ok(Self {
             op,
             route,
             download,
             raw: !download && flag(cfg, "useRawData", false)?,
-            base,
             cfg,
         })
     }
@@ -164,21 +149,9 @@ impl<'a> Action<'a> {
         {
             return Err("Choose a supported distribution".into());
         }
-        let reverse = self.download
-            && match setting(cfg, "startWith", "version")? {
-                "id" => true,
-                "version" => false,
-                _ => return Err("Choose how to find the download".into()),
-            };
         let patch = r.resource == "patch";
-        let version_key = match (reverse, patch, distribution) {
-            (true, true, "magento-community") => "communityVersion",
-            (true, true, _) => "commerceVersion",
-            (true, false, _) => "fixVersion",
-            _ => "version",
-        };
         let version = if needs("version") {
-            read(version_key)?
+            read("version")?
         } else if self.op == "getPatch" {
             read("detailVersion")?
         } else {
@@ -193,9 +166,7 @@ impl<'a> Action<'a> {
             return Err("Enter an exact release including any patch suffix".into());
         }
         let id = if needs("id") {
-            let key = if reverse {
-                "knownId"
-            } else if patch {
+            let key = if patch {
                 "patchId"
             } else if r.resource == "fix" {
                 "fixId"
@@ -220,13 +191,7 @@ impl<'a> Action<'a> {
             let (vendor, file) = match setting(cfg, "fileMode", "package")? {
                 "file" => (read("vendor")?, read("file")?),
                 "package" => {
-                    let name = match (patch, version_key) {
-                        (true, "communityVersion") => "communityPackage",
-                        (true, "commerceVersion") => "commercePackage",
-                        (true, _) => "patchPackage",
-                        (false, "fixVersion") => "knownFixPackage",
-                        _ => "fixPackage",
-                    };
+                    let name = if patch { "patchPackage" } else { "fixPackage" };
                     let package = read(name)?;
                     let (vendor, component) = package
                         .split_once('/')
@@ -302,7 +267,7 @@ impl<'a> Action<'a> {
         };
         let http = HttpRequest {
             method: "GET".into(),
-            url: format!("{}{path}", self.base),
+            url: format!("{API_ROOT}{path}"),
             headers: vec![("Accept".into(), r.mime.clone())],
             body: None,
             max_response_bytes: (size * MIB) as u32,

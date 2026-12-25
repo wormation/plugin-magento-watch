@@ -50,13 +50,13 @@ jobs:
           npm install --global pnpm@12.23.0
           pnpm install --frozen-lockfile
           cargo build --locked -p wormation-server -p wormation-worker
-      - name: Install, import examples and verify both HTTPS prefixes
+      - name: Install, import examples and verify anonymous HTTPS requests
         env:
           BUNDLE: ${{ steps.build.outputs.bundle-path }}
         run: |
           python3 -Bu installed.py "$BUNDLE" --host core --export
           python3 -Bu stock.py "$BUNDLE" --host core
-      - name: Exercise public operations, transfers, lookups and both inspectors
+      - name: Exercise public operations, transfers and both inspectors
         if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
         env:
           BUNDLE: ${{ steps.build.outputs.bundle-path }}

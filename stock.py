@@ -1,4 +1,4 @@
-"""Verify two API roots on one isolated HTTPS service with a released worker."""
+"""Check anonymous requests against a fixture inside an isolated Docker network."""
 
 import argparse
 import json
@@ -10,27 +10,22 @@ import tempfile
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
 
-from installed import API, DOWNLOAD, account, install, test_connection
+from installed import API, DOWNLOAD, install
 
 WORKER = "ghcr.io/wormation/wormation-worker@sha256:d6074f6430f70f7e43c1e2aaf3915f578e362cda7ac59ae60d45769463cd1695"
 NODE = "node@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202"
 SERVER = """
 const fs=require('node:fs'), https=require('node:https');
-const accounts=JSON.parse(fs.readFileSync('/fixture/accounts.json'));
 https.createServer({key:fs.readFileSync('/fixture/key'),cert:fs.readFileSync('/fixture/cert')},(req,res)=>{
-    const url=new URL(req.url,'https://'+req.headers.host);
-    const i=accounts.findIndex(([root,label])=>url.href.startsWith(root+'/') &&
-        req.headers['x-wormation-client']===label && !req.headers.authorization);
-    if(i<0 || req.method!=='GET'){console.log('denied');res.writeHead(403).end();return}
-    const path=url.href.slice(accounts[i][0].length).split('?')[0];
-    console.log(i,path);
+    if(req.headers.host!=='magento.watch' || req.method!=='GET' ||
+       ['x-wormation-client','authorization','cookie'].some(key=>key in req.headers)){
+        console.log('denied');res.writeHead(403).end();return
+    }
+    console.log(req.url);
     res.setHeader('content-type','application/json');
-    if(path==='/health') return res.end(JSON.stringify({status:'ok',distributions:['magento-community']}));
-    if(path==='/patches/search' && url.searchParams.get('version')==='2.4.7')
-        return res.end(JSON.stringify({data:{hits:[{id:'P1',title:'Checkout'}]}}));
-    if(path==='/patches/P1') return res.end(JSON.stringify({data:{id:'P1',root:i,echo:accounts[i][1]}}));
-    if(path==='/patches/P1/composer.zip'){
-        res.setHeader('content-type','application/zip');return res.end(Buffer.from([80,75,3,4,i]));
+    if(req.url==='/api/v1/patches/P1') return res.end(JSON.stringify({data:{id:'P1'}}));
+    if(req.url.startsWith('/api/v1/patches/P1/composer.zip?')){
+        res.setHeader('content-type','application/zip');return res.end(Buffer.from([80,75,3,4,0]));
     }
     res.writeHead(404).end();
 }).listen(443);
@@ -70,14 +65,14 @@ def certs(folder):
         "rsa:2048",
         "-nodes",
         "-subj",
-        "/CN=watch.example.org",
+        "/CN=magento.watch",
         "-keyout",
         "key",
         "-out",
         "csr",
     )
     (folder / "ext").write_text(
-        "subjectAltName=DNS:watch.example.org\nextendedKeyUsage=serverAuth\n"
+        "subjectAltName=DNS:magento.watch\nextendedKeyUsage=serverAuth\n"
     )
     ssl(
         "x509",
@@ -99,48 +94,24 @@ def certs(folder):
     (folder / "ca.key").unlink()
 
 
-def verify(api, call, bundle, endpoint, ip, accounts):
-    kinds, connection, activate = install(call, api, bundle)
-    activate(True)
+def verify(api, call, bundle, endpoint, ip):
+    kinds, activate = install(call, api, bundle)
     flow = call("FlowService/CreateFlow", name="Path check")["flow"]["id"]
     call.sql(
         f"INSERT INTO tenant_network_allowlist(tenant_id,cidr,description,enabled) SELECT tenant_id,'{ip}/32','fixture',true FROM flows WHERE id='{flow}'"
     )
-    for i, (base, label) in enumerate(accounts):
-        cred = account(call, connection, base + "/", label, f"Mirror {i}")
-        test_connection(call, cred)
-        page = call(
-            "PluginService/LookupPluginChoices",
-            kind=kinds[API],
-            credentialId=cred,
-            flowId=flow,
-            field="patchId",
-            parents={
-                "detailDistribution": "magento-community",
-                "detailVersion": "2.4.7",
-            },
-        )
-        assert page["choices"][0]["value"] == "P1"
-        cfg = {
-            "credential": cred,
-            "resource": "patch",
-            "patchId": "P1",
-            "baseUrl": "https://unused.invalid",
-        }
-        res = api.run(
-            call, kinds[API], dict(cfg, operation="getPatch", useRawData=True), [{}]
-        )
-        assert (
-            label not in json.dumps(res)
-            and json.loads(res["itemsJson"])[0]["body"]["data"]["root"] == i
-        )
-        file = api.run(
-            call,
-            kinds[DOWNLOAD],
-            dict(cfg, operation="getPatchComposerBundle", version="2.4.7"),
-            [{}],
-        )
-        assert json.loads(file["itemsJson"])[0]["binary"]["size"] == 5
+    cfg = {"resource": "patch", "patchId": "P1", "baseUrl": "https://unused.invalid"}
+    res = api.run(
+        call, kinds[API], dict(cfg, operation="getPatch", useRawData=True), [{}]
+    )
+    assert json.loads(res["itemsJson"])[0]["body"]["data"]["id"] == "P1"
+    file = api.run(
+        call,
+        kinds[DOWNLOAD],
+        dict(cfg, operation="getPatchComposerBundle", version="2.4.7"),
+        [{}],
+    )
+    assert json.loads(file["itemsJson"])[0]["binary"]["size"] == 5
     activate(False)
     try:
         result = api.run(
@@ -153,18 +124,10 @@ def verify(api, call, bundle, endpoint, ip, accounts):
     except RuntimeError as err:
         assert "approv" in str(err).lower(), err
     assert docker("logs", endpoint).splitlines() == [
-        f"{i} {path}"
-        for i in range(2)
-        for path in (
-            "/health",
-            "/patches/search",
-            "/patches/P1",
-            "/patches/P1/composer.zip",
-        )
+        "/api/v1/patches/P1",
+        "/api/v1/patches/P1/composer.zip?version=2.4.7&distribution=magento-community&tests=with",
     ]
-    print(
-        "Both credential roots: connection test, lookup, redaction, JSON and download passed"
-    )
+    print("Fixed public URLs, anonymous JSON and download, and revocation passed")
 
 
 def main(args):
@@ -179,11 +142,6 @@ def main(args):
             cleanup.enter_context(tempfile.TemporaryDirectory(dir="target"))
         ).resolve()
         certs(work)
-        accounts = [
-            ("https://watch.example.org/" + path, secrets.token_hex(20))
-            for path in ("a/api/v1", "b/proxy/api/v1")
-        ]
-        (work / "accounts.json").write_text(json.dumps(accounts))
         docker("network", "create", "--internal", network)
         cleanup.callback(docker, "network", "rm", network)
         endpoint = docker(
@@ -193,7 +151,7 @@ def main(args):
             "--network",
             network,
             "--network-alias",
-            "watch.example.org",
+            "magento.watch",
             "-v",
             f"{work}:/fixture:ro",
             NODE,
@@ -266,7 +224,7 @@ def main(args):
         cutover.process = process
         try:
             with api.tenant(None, worker_binary=worker) as call:
-                verify(api, call, args.bundle, endpoint, ip, accounts)
+                verify(api, call, args.bundle, endpoint, ip)
         finally:
             cutover.database = original_database
             cutover.process = original_process
