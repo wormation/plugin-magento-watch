@@ -1,0 +1,265 @@
+{
+  "format": 3,
+  "variables": {},
+  "flows": [
+    {
+      "key": "b3eeb9fb-e277-5d3d-af07-3d48105f0cbc",
+      "name": "Magento Watch · EOL report",
+      "settings": {
+        "tags": [
+          "magento-watch"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "plugin:4fa9f8df169d62ef5b6e18ea83d2fd47f52222b7a1ea544be8bae87791a1761e",
+          "name": "Magento Watch connection"
+        }
+      ],
+      "definition": {
+        "nodes": [
+          {
+            "id": "start",
+            "type": "trigger.start",
+            "config": {},
+            "position": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          {
+            "id": "step1",
+            "position": {
+              "x": 300,
+              "y": 0
+            },
+            "type": "tenantpkg.magento-watch.magentowatch.api@0.1.0:42b696e95a3adf6676cb7a0412d3927839a1cf63a01f9e00d3835a8125c611f5",
+            "name": "List all",
+            "config": {
+              "resource": "version",
+              "operation": "getVersions",
+              "credential": "rustmation:credential:0",
+              "distribution": "magento-community"
+            }
+          },
+          {
+            "id": "step2",
+            "position": {
+              "x": 600,
+              "y": 0
+            },
+            "type": "core.filter",
+            "config": {
+              "conditions": {
+                "conditions": [
+                  {
+                    "left": "{{ $json.isEOLVersion }}",
+                    "operator": "booleanIsTrue",
+                    "right": ""
+                  }
+                ]
+              }
+            }
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "step1"
+          },
+          {
+            "from": "step1",
+            "to": "step2"
+          }
+        ]
+      }
+    },
+    {
+      "key": "db5ed9b4-7f4a-5828-a73e-c9c201938eb8",
+      "name": "Magento Watch · Bulletin alert",
+      "settings": {
+        "tags": [
+          "magento-watch"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "plugin:4fa9f8df169d62ef5b6e18ea83d2fd47f52222b7a1ea544be8bae87791a1761e",
+          "name": "Magento Watch connection"
+        }
+      ],
+      "definition": {
+        "nodes": [
+          {
+            "id": "start",
+            "type": "trigger.start",
+            "config": {},
+            "position": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          {
+            "id": "step1",
+            "position": {
+              "x": 300,
+              "y": 0
+            },
+            "type": "tenantpkg.magento-watch.magentowatch.api@0.1.0:42b696e95a3adf6676cb7a0412d3927839a1cf63a01f9e00d3835a8125c611f5",
+            "name": "Get security report",
+            "config": {
+              "resource": "version",
+              "operation": "getVersionSecurity",
+              "credential": "rustmation:credential:0",
+              "version": "2.4.7",
+              "distribution": "magento-community"
+            }
+          },
+          {
+            "id": "step2",
+            "position": {
+              "x": 600,
+              "y": 0
+            },
+            "type": "core.filter",
+            "config": {
+              "conditions": {
+                "conditions": [
+                  {
+                    "left": "{{ $json.status }}",
+                    "operator": "stringEquals",
+                    "right": "vulnerable"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "step3",
+            "position": {
+              "x": 900,
+              "y": 0
+            },
+            "type": "core.log",
+            "config": {
+              "level": "info",
+              "message": "Review bulletins for {{ $json.version }}. Recommended release: {{ $json.recommendedVersion }}"
+            },
+            "behaviorVersion": 3
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "step1"
+          },
+          {
+            "from": "step1",
+            "to": "step2"
+          },
+          {
+            "from": "step2",
+            "to": "step3"
+          }
+        ]
+      }
+    },
+    {
+      "key": "825b074d-4e51-56bf-8982-48cd3fee01a2",
+      "name": "Magento Watch · Find and download a patch for review",
+      "settings": {
+        "tags": [
+          "magento-watch"
+        ]
+      },
+      "credentials": [
+        {
+          "type": "plugin:4fa9f8df169d62ef5b6e18ea83d2fd47f52222b7a1ea544be8bae87791a1761e",
+          "name": "Magento Watch connection"
+        }
+      ],
+      "definition": {
+        "nodes": [
+          {
+            "id": "start",
+            "type": "trigger.start",
+            "config": {},
+            "position": {
+              "x": 0,
+              "y": 0
+            }
+          },
+          {
+            "id": "step1",
+            "position": {
+              "x": 300,
+              "y": 0
+            },
+            "type": "tenantpkg.magento-watch.magentowatch.api@0.1.0:42b696e95a3adf6676cb7a0412d3927839a1cf63a01f9e00d3835a8125c611f5",
+            "name": "Search",
+            "config": {
+              "resource": "patch",
+              "operation": "getPatchSearch",
+              "credential": "rustmation:credential:0",
+              "distribution": "magento-community",
+              "version": "2.4.7",
+              "query": "checkout",
+              "limit": 1
+            }
+          },
+          {
+            "id": "step2",
+            "position": {
+              "x": 600,
+              "y": 0
+            },
+            "type": "core.filter",
+            "config": {
+              "conditions": {
+                "conditions": [
+                  {
+                    "left": "{{ $json.status }}",
+                    "operator": "stringEquals",
+                    "right": "ok"
+                  }
+                ]
+              }
+            }
+          },
+          {
+            "id": "step3",
+            "position": {
+              "x": 900,
+              "y": 0
+            },
+            "type": "tenantpkg.magento-watch.magentowatch.download@0.1.0:42b696e95a3adf6676cb7a0412d3927839a1cf63a01f9e00d3835a8125c611f5",
+            "name": "Download Composer ZIP",
+            "config": {
+              "resource": "patch",
+              "operation": "getPatchComposerBundle",
+              "credential": "rustmation:credential:0",
+              "distribution": "magento-community",
+              "version": "{{ $json.version }}",
+              "patchId": "{{ $json.id }}",
+              "startWith": "version"
+            }
+          }
+        ],
+        "edges": [
+          {
+            "from": "start",
+            "to": "step1"
+          },
+          {
+            "from": "step1",
+            "to": "step2"
+          },
+          {
+            "from": "step2",
+            "to": "step3"
+          }
+        ]
+      }
+    }
+  ]
+}

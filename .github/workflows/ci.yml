@@ -1,0 +1,80 @@
+name: Check Magento Watch
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Build, check all 21 routes and pack
+        id: build
+        uses: wormation/plugin-release-action@97bca9720ae4b14fca1d9114e6a8bbf05b12967a # v1.15.0
+      - name: Verify the guest and candidate
+        env:
+          RUSTUP_TOOLCHAIN: 1.99.0
+          BUNDLE: ${{ steps.build.outputs.bundle-path }}
+          BUNDLE_SHA: ${{ steps.build.outputs.bundle-sha256 }}
+          COMPONENT_SHA: ${{ steps.build.outputs.component-sha256 }}
+        run: |
+          rustup component add clippy rustfmt
+          cargo fmt --check
+          cargo clippy --locked --all-targets -- -D warnings
+          cargo test --locked
+          python3 check.py "$BUNDLE" "$BUNDLE_SHA" "$COMPONENT_SHA"
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: wormation/wormation
+          ref: 3e50b84a08841943430a87f6e63c5f693a4cdf1a # v0.64.0
+          path: core
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+      - name: Prepare disposable tenant
+        working-directory: core
+        env:
+          CARGO_INCREMENTAL: '0'
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_BUILD_JOBS: '2'
+          RUSTUP_TOOLCHAIN: 1.99.0
+        run: |
+          npm install --global pnpm@12.23.0
+          pnpm install --frozen-lockfile
+          cargo build --locked -p wormation-server -p wormation-worker
+      - name: Install, import examples and verify both HTTPS prefixes
+        env:
+          BUNDLE: ${{ steps.build.outputs.bundle-path }}
+        run: |
+          python3 -Bu installed.py "$BUNDLE" --host core --export
+          python3 -Bu stock.py "$BUNDLE" --host core
+      - name: Exercise public operations, transfers, lookups and both inspectors
+        if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
+        env:
+          BUNDLE: ${{ steps.build.outputs.bundle-path }}
+          ADMIN_UI: ghcr.io/wormation/wormation-admin-ui@sha256:2dd5dc1777fef272d6d32f65751f59127841b2de81dbdf3aa79c50c6b7af5a3d
+        run: |
+          curl --fail --silent --show-error https://magento.watch/openapi.json -o target/live.json
+          cmp openapi.json target/live.json
+          python3 -m venv target/browser
+          target/browser/bin/pip install playwright==1.66.1
+          target/browser/bin/playwright install --with-deps chromium
+          ui=$(docker create "$ADMIN_UI")
+          trap 'docker rm "$ui"' EXIT
+          docker cp "$ui:/usr/share/nginx/html" target/ui
+          target/browser/bin/python -Bu installed.py "$BUNDLE" --host core --public --ui target/ui
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: magento-watch-candidate
+          path: |
+            ${{ steps.build.outputs.bundle-path }}
+            examples.json
+          if-no-files-found: error

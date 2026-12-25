@@ -1,0 +1,15 @@
+name: Release Magento Watch
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  installed:
+    uses: ./.github/workflows/ci.yml
+  release:
+    if: github.ref_protected
+    needs: installed
+    permissions:
+      contents: write
+    uses: wormation/plugin-release-action/.github/workflows/release.yml@97bca9720ae4b14fca1d9114e6a8bbf05b12967a # v1.15.0
