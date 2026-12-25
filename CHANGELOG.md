@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## [Unreleased](https://github.com/wormation/plugin-magento-watch/compare/v0.2.0...HEAD)
+
+## [0.2.0](https://github.com/wormation/plugin-magento-watch/releases/tag/v0.2.0) - 2026-12-25
 
 ### Added
 
