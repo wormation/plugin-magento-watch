@@ -28,7 +28,7 @@
               "x": 300,
               "y": 0
             },
-            "type": "tenantpkg.magento-watch.magentowatch.api@0.2.0:db80f1ef157213a60c9c9ff9a2fc04345fbb3756328a05b339bee1e9bc00f239",
+            "type": "tenantpkg.magento-watch.magentowatch.api@0.2.0:3e56610050309716d05af8bf7b2440ba330e1aead865ce95c0e5db2304014bfc",
             "name": "List all",
             "config": {
               "resource": "version",
@@ -94,7 +94,7 @@
               "x": 300,
               "y": 0
             },
-            "type": "tenantpkg.magento-watch.magentowatch.api@0.2.0:db80f1ef157213a60c9c9ff9a2fc04345fbb3756328a05b339bee1e9bc00f239",
+            "type": "tenantpkg.magento-watch.magentowatch.api@0.2.0:3e56610050309716d05af8bf7b2440ba330e1aead865ce95c0e5db2304014bfc",
             "name": "Get security report",
             "config": {
               "resource": "version",
@@ -178,7 +178,7 @@
               "x": 300,
               "y": 0
             },
-            "type": "tenantpkg.magento-watch.magentowatch.api@0.2.0:db80f1ef157213a60c9c9ff9a2fc04345fbb3756328a05b339bee1e9bc00f239",
+            "type": "tenantpkg.magento-watch.magentowatch.api@0.2.0:3e56610050309716d05af8bf7b2440ba330e1aead865ce95c0e5db2304014bfc",
             "name": "Search",
             "config": {
               "resource": "patch",
@@ -214,7 +214,7 @@
               "x": 900,
               "y": 0
             },
-            "type": "tenantpkg.magento-watch.magentowatch.download@0.2.0:db80f1ef157213a60c9c9ff9a2fc04345fbb3756328a05b339bee1e9bc00f239",
+            "type": "tenantpkg.magento-watch.magentowatch.download@0.2.0:3e56610050309716d05af8bf7b2440ba330e1aead865ce95c0e5db2304014bfc",
             "name": "Download Composer ZIP",
             "config": {
               "resource": "patch",
