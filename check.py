@@ -53,8 +53,18 @@ def coverage(routes):
             f["name"] for f in fields
         }
         grants = set(manifest["execution"][kind]["requires"])
-        assert "lookups" not in schema
-        assert not any(k.startswith(("choices:", "lookup:")) for k in grants)
+        assert len(schema["lookups"]) == 5
+        assert {k for k in grants if k.startswith(("choices:", "lookup:"))} == {
+            "choices:" + name for name in schema["lookups"]
+        }
+        assert ("http" in grants) == kind.endswith(".api")
+        for name, route in schema["lookups"].items():
+            assert route["publicHost"] == "magento.watch"
+            assert route["path"].startswith("/api/v1/")
+            assert any(f["name"] == name and f["expression"] for f in fields)
+            assert (route.get("bodyMiB") == 10) == (
+                kind.endswith(".api") and name in ("patchId", "fixId")
+            )
         for option in fields[1]["options"]:
             op = option["value"]
             assert op not in available and option["parents"] == [routes[op]["resource"]]
@@ -188,13 +198,26 @@ def package():
         result = pack("manifest.toml", bundle)
         assert result.returncode == 0, result.stderr
         shutil.copytree("assets", tmp / "assets")
-        for i, grant in enumerate(["http-body-10m", "binary-download"]):
+        for i, grant in enumerate(
+            ["http-body-10m", "binary-download", "choices:patchId"]
+        ):
             manifest = tmp / "manifest.toml"
             manifest.write_text(
                 Path("manifest.toml").read_text().replace(f'"{grant}", ', "")
             )
             bad = pack(manifest, tmp / f"bad-{i}.wormation-plugin")
             assert bad.returncode and "policies" in bad.stderr, bad.stderr
+        for change in [
+            'hosts = ["other.example"]',
+            'hosts = ["magento.watch"]\nhttp_credential = true',
+        ]:
+            manifest.write_text(
+                Path("manifest.toml")
+                .read_text()
+                .replace('hosts = ["magento.watch"]', change)
+            )
+            bad = pack(manifest, tmp / "wrong-source.wormation-plugin")
+            assert bad.returncode and "lookup" in bad.stderr, bad.stderr
         items = tmp / "items.json"
         items.write_text("[{}]")
         for target in ["plugin.wasm", bundle]:

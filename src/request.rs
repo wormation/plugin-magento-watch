@@ -271,7 +271,8 @@ impl<'a> Action<'a> {
             headers: vec![("Accept".into(), r.mime.clone())],
             body: None,
             max_response_bytes: (size * MIB) as u32,
-            timeout_ms: 30_000,
+            // Leave time to report a request error before the 30s guest deadline.
+            timeout_ms: 25_000,
         };
         Ok(Plan {
             http,

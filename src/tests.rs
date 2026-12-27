@@ -29,7 +29,16 @@ fn all_operations_are_available_without_a_connection() {
     let mut routes = routes();
     for desc in MagentoWatch::descriptors() {
         let schema: Value = serde_json::from_str(&desc.config_schema).unwrap();
-        assert!(schema.get("lookups").is_none());
+        let lookups = schema["lookups"].as_object().unwrap();
+        assert_eq!(lookups.len(), 5);
+        for (field, route) in lookups {
+            assert_eq!(route["publicHost"], "magento.watch");
+            assert!(route.get("connection").is_none());
+            assert_eq!(
+                route["bodyMiB"] == 10,
+                desc.kind == API && matches!(field.as_str(), "patchId" | "fixId")
+            );
+        }
         assert!(!desc.config_schema.contains("credential"));
         for option in schema["fields"][1]["options"].as_array().unwrap() {
             let id = option["value"].as_str().unwrap();
@@ -62,7 +71,7 @@ fn every_route_and_response() {
             _ => 2,
         };
         assert_eq!(p.http.max_response_bytes as usize, max_mib * MIB);
-        assert_eq!(p.http.timeout_ms, 30_000);
+        assert_eq!(p.http.timeout_ms, 25_000);
         assert!(p.http.body.is_none());
         assert_eq!(
             p.http.url,
@@ -224,6 +233,42 @@ fn window(offset: u32, count: usize, collect: bool) -> Context {
         }],
         batch: Some(BatchWindow { offset, total: 17 }),
         collect_item_errors: collect,
+    }
+}
+
+#[test]
+fn input_and_output_boundaries_across_windows() {
+    let routes = routes();
+    for (kind, config, limit) in [
+        (API, json!({}), 1024),
+        (DOWNLOAD, json!({}), 16),
+        (API, json!({"operation":"getPatches","resource":"patch"}), 1),
+        (
+            API,
+            json!({"operation":"getUpstreamFixes","resource":"fix"}),
+            1,
+        ),
+    ] {
+        assert!(Action::new(kind, &config, &routes, limit).is_ok());
+        assert!(Action::new(kind, &config, &routes, limit + 1).is_err());
+    }
+    for (count, bytes) in [(MAX_ROWS / 2, 2), (1, 8 * MIB)] {
+        let run =
+            |_: &Action<'_>, _: &Source| Ok(vec![format!("\"{}\"", "x".repeat(bytes - 2)); count]);
+        for offset in 0..2 {
+            let NodeResult::Output(items) = execute(API, window(offset, 1, false), run).unwrap()
+            else {
+                panic!()
+            };
+            assert_eq!(items.len(), count);
+            assert!(
+                matches!(&items[count-1], Outcome::Item(i) if i.origin.as_ref().unwrap().index == offset)
+            );
+        }
+        assert!(
+            matches!(execute(API, window(2, 1, true), |_, _| Ok(vec!["{}".into()])),
+            Err(NodeError::Execution(e)) if e.contains("split inputs"))
+        );
     }
 }
 

@@ -11,15 +11,19 @@ links returned by the service.
 Both nodes call `https://magento.watch/api/v1` directly. No credential, API key
 or client label is needed.
 
-1. Use Wormation 0.62.0+ with protocol `0.3.0` enabled. Upload
-   `magento-watch-0.2.0.wormation-plugin` in the tenant's plugin manager.
+1. Use Wormation 0.71.0+ on the server, all workers and the Admin UI
+   with protocol `0.3.0` enabled. Upload
+   `magento-watch-0.3.0.wormation-plugin` in the tenant's plugin manager.
    Review its provenance and the unsigned package warning.
 2. Under **Manage capabilities**, approve the destination `magento.watch` and
-   **Binary download** for the download node. Enable the package.
+   **Binary download** for the download node. Review each optional field
+   lookup before granting it. Enable the package.
 3. Add **Integrations → Magento Watch**, select **Version → Get latest** and run
    with one input item. Read `{{ $json.version }}` from the result.
    To check service availability use **Service → Check health**.
 
+For 0.2.0, keep the old version enabled and review the upgrade in a draft.
+Existing field names, literal IDs and expressions are preserved.
 When upgrading a draft from 0.1.0, use the new nodes and review the destination:
 all requests go to the public service. Re-enter any ID-first mappings in the
 ID, Version and Composer package fields. Keep previous versions enabled for
@@ -46,8 +50,19 @@ them with `installed.py --export` below.
 
 Search **Resource**, then **Operation**. Enter values directly or map
 `{{ $json.id }}` and `{{ $json.version }}` from a preceding list or search
-step. Wormation's live editor lookups require a saved connection, so these
-nodes only contact Magento Watch when run.
+step. In a saved flow, choose **Look up** to fetch public choices. Search by
+title or ID and press Enter. Each submission makes one read from the worker.
+Magento Watch receives the declared parameters, without your search text.
+Only the chosen value is saved in the draft. The worker
+returns up to 100 matches within 32 KiB. Narrow your search if there are more.
+The two unfiltered patch and fix lists allow 10 MiB each; other lookups use
+2 MiB. No account is needed. A denied grant, expression parent, offline
+service or missing package list still allows manual entry and mapping.
+
+Choose the distribution before looking up a version. On downloads choose
+the exact version before the patch or fix and choose an ID before the package.
+Review dependent values after changing a selection. The full catalog ID
+pickers on detail reads also work without a distribution.
 
 - **Security bulletin:** filter by severity and inclusive publication date
   (`YYYY-MM-DD`). For details, enter an ID such as `APSB24-40` or map the
@@ -92,8 +107,9 @@ Downloads return a run-local reference. Example shape:
 Full catalogs allow one input and a 10 MiB reply. Other reads allow up to
 1,024 inputs with 2 MiB per reply. Split requests before reaching 100,000
 output items or 16 MiB of JSON. Downloads allow 16 inputs and 64 MiB total.
-Worker time, memory and fuel limits also apply. Prefer a version-specific
-search for large catalogs. The nodes use the flow's stop or error-output
+Each workflow request has a 25-second timeout. Worker time, memory and fuel
+limits also apply. Prefer a version-specific search for large catalogs.
+The nodes use the flow's stop or error-output
 policy and disable automatic retries.
 
 For 400 check distribution, version and filters. For 404 verify ID and file
@@ -134,7 +150,8 @@ wire paths and synthetic outputs for every operation.
 ## Build and verification
 
 Use Python 3.11+, Rust 1.99.0 with `wasm32-unknown-unknown`, `wasm-tools`
-1.264.0 and `wormation-server` on PATH (or set `WORMATION_SERVER` for `check.py`).
+1.264.0 and `wormation-server` 0.71.0+ on PATH (or set `WORMATION_SERVER` for `check.py`).
+The guest uses SDK 0.10.0 and protocol 0.3.0.
 
 ```sh
 cargo fmt --check
@@ -142,21 +159,29 @@ cargo clippy --locked --all-targets -- -D warnings
 cargo test --locked
 sh build.sh
 python3 check.py
-bundle=target/magento-watch-0.2.0.wormation-plugin
+bundle=target/magento-watch-0.3.0.wormation-plugin
 wormation-server plugin pack --manifest manifest.toml --component plugin.wasm --output "$bundle"
 ```
 
-For installed tests provide a Wormation 0.64.0 checkout with built debug server,
+For installed tests provide a Wormation 0.71.0+ checkout with built debug server,
 worker and Admin UI dependencies including `buf`. The fixtures use disposable
 PostgreSQL in Docker. `stock.py` additionally requires OpenSSL and checks
 anonymous HTTPS requests on an internal Docker network. Only `--public` contacts
 Magento Watch. The UI test requires Playwright Chromium and built Admin UI assets.
+Set `WORKER_IMAGE` to a compatible worker built from the same checkout, or
+the reviewed worker image digest for release verification. Use a Docker
+host with cgroup v2 for peak memory reporting. The boundary fixture logs
+byte counts and SHA-256 digests and checks the contents in PostgreSQL,
+including individual JSON items larger than `buf curl`'s 4 MiB limit.
 
 ```sh
 python3 -B installed.py "$bundle" --host ../../wormation --export
-python3 -B stock.py "$bundle" --host ../../wormation
-python3 -B installed.py "$bundle" --host ../../wormation --public --ui ../../wormation/admin-ui/dist
+python3 -B stock.py "$bundle" --host ../../wormation --worker "$WORKER_IMAGE"
+python3 -B installed.py "$bundle" --host ../../wormation --public --ui ../../wormation/admin-ui/dist --previous dist/release/magento-watch-0.2.0.wormation-plugin
 ```
+
+CI uses plugin-release-action v1.19.0 for packing and independent verification,
+and pins the Wormation v0.71.0 core checkout, worker and Admin UI images.
 
 Pull requests use read-only CI. A manual GitHub Actions run or release tag also
 compares the live schema and checks all 21 operations, ZIP members and

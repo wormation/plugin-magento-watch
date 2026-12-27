@@ -95,6 +95,53 @@ def options(values):
     return [{"value": k, "label": v} for k, v in values.items()]
 
 
+def lookups(download):
+    def route(path, items="/data", value="/id", **extra):
+        return dict(
+            publicHost="magento.watch",
+            path="/api/v1/" + path,
+            items=items,
+            value=value,
+            label=[value],
+            **extra,
+        )
+
+    def versions(field):
+        return route("{" + field + "}/versions", value="/version", mapValues=True)
+
+    def records(path):
+        source = (
+            route("{distribution}/versions/{version}/" + path, "/data/hits")
+            if download
+            else route(
+                path, mapValues=True, bodyMiB=2 if path == "security-bulletins" else 10
+            )
+        )
+        return dict(source, label=["/title", "/id"], detail="/id")
+
+    common = {
+        "version": versions("distribution"),
+        "patchId": records("patches"),
+        "fixId": records("upstream-fixes"),
+    }
+    if not download:
+        return dict(
+            common,
+            detailVersion=versions("detailDistribution"),
+            bulletinId=records("security-bulletins"),
+        )
+    return dict(
+        common,
+        patchPackage=route(
+            "patches/{patchId}",
+            "/data/install/composer/packages",
+            "",
+            query={k: {"field": k} for k in ("distribution", "version")},
+        ),
+        fixPackage=route("upstream-fixes/{fixId}", "/data/files", "/package"),
+    )
+
+
 def form(download, routes):
     rows = {
         k: v for k, v in routes.items() if (v["shape"] in ("zip", "diff")) == download
@@ -355,6 +402,7 @@ def form(download, routes):
         )
     result = dict(
         fields=fields,
+        lookups=lookups(download),
         **({"downloadEnvelope": True} if download else {"httpBodyMiB": 10}),
     )
     assert len(json.dumps(result).encode()) <= 32768

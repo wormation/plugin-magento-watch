@@ -1,6 +1,6 @@
 [package]
 name = "magento-watch"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 publish = false
 license = "MIT"
@@ -12,7 +12,7 @@ crate-type = ["cdylib"]
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["raw_value"] }
-wormation-plugin-sdk = { version = "=0.6.0", features = ["guest-v3"] }
+wormation-plugin-sdk = { version = "=0.10.0", features = ["guest-v3"] }
 
 [profile.release]
 lto = true

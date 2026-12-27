@@ -17,7 +17,7 @@ jobs:
           persist-credentials: false
       - name: Build, check all 21 routes and pack
         id: build
-        uses: wormation/plugin-release-action@97bca9720ae4b14fca1d9114e6a8bbf05b12967a # v1.15.0
+        uses: wormation/plugin-release-action@85dab881972db474a724ce38aeda5d3b01df4ad2 # v1.19.0
       - name: Verify the guest and candidate
         env:
           RUSTUP_TOOLCHAIN: 1.99.0
@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: wormation/wormation
-          ref: 3e50b84a08841943430a87f6e63c5f693a4cdf1a # v0.64.0
+          ref: 2c675fde19531f0111ee4a8c38baa1f2afea6143 # v0.71.0
           path: core
           persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
@@ -53,14 +53,15 @@ jobs:
       - name: Install, import examples and verify anonymous HTTPS requests
         env:
           BUNDLE: ${{ steps.build.outputs.bundle-path }}
+          WORKER_IMAGE: ghcr.io/wormation/wormation-worker@sha256:7fb5c3e33e0a706b2b7f93ada0930e686696cb93b3109caefae537e153c33eda
         run: |
           python3 -Bu installed.py "$BUNDLE" --host core --export
-          python3 -Bu stock.py "$BUNDLE" --host core
+          python3 -Bu stock.py "$BUNDLE" --host core --worker "$WORKER_IMAGE"
       - name: Exercise public operations, transfers and both inspectors
         if: github.event_name == 'workflow_dispatch' || github.ref_type == 'tag'
         env:
           BUNDLE: ${{ steps.build.outputs.bundle-path }}
-          ADMIN_UI: ghcr.io/wormation/wormation-admin-ui@sha256:2dd5dc1777fef272d6d32f65751f59127841b2de81dbdf3aa79c50c6b7af5a3d
+          ADMIN_UI: ghcr.io/wormation/wormation-admin-ui@sha256:0ed37059235f6247065f7836f0acc8f52f7bd6b7bee9936d8248b32c3051c83c
         run: |
           curl --fail --silent --show-error https://magento.watch/openapi.json -o target/live.json
           cmp openapi.json target/live.json
@@ -70,7 +71,8 @@ jobs:
           ui=$(docker create "$ADMIN_UI")
           trap 'docker rm "$ui"' EXIT
           docker cp "$ui:/usr/share/nginx/html" target/ui
-          target/browser/bin/python -Bu installed.py "$BUNDLE" --host core --public --ui target/ui
+          curl -fsSL https://github.com/wormation/plugin-magento-watch/releases/download/v0.2.0/magento-watch-0.2.0.wormation-plugin -o target/previous.wormation-plugin
+          target/browser/bin/python -Bu installed.py "$BUNDLE" --host core --public --ui target/ui --previous target/previous.wormation-plugin
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: magento-watch-candidate

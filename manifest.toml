@@ -1,5 +1,5 @@
 id = "magento-watch"
-version = "0.2.0"
+version = "0.3.0"
 protocol = "0.3.0"
 kinds = ["magentowatch.api", "magentowatch.download"]
 hosts = ["magento.watch"]
@@ -10,8 +10,10 @@ watch = "assets/watch.svg"
 
 [execution."magentowatch.api"]
 automatic_retry = false
-requires = ["http", "expressions", "batch", "http-body-10m", "dependent-choices"]
+requires = ["http", "expressions", "batch", "http-body-10m", "dependent-choices",
+  "choices:version", "choices:detailVersion", "choices:bulletinId", "choices:patchId", "choices:fixId"]
 
 [execution."magentowatch.download"]
 automatic_retry = false
-requires = ["expressions", "binary-download", "download-envelope", "dependent-choices"]
+requires = ["expressions", "binary-download", "download-envelope", "dependent-choices",
+  "choices:version", "choices:patchId", "choices:fixId", "choices:patchPackage", "choices:fixPackage"]
